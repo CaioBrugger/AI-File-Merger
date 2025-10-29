@@ -7,11 +7,12 @@ declare const marked: any;
 interface TranslationOutputProps {
   text: string;
   targetLanguage: string;
+  title: string;
 }
 
 const RTL_LANGUAGES = ['Arabic', 'Hebrew'];
 
-export const TranslationOutput: React.FC<TranslationOutputProps> = ({ text, targetLanguage }) => {
+export const TranslationOutput: React.FC<TranslationOutputProps> = ({ text, targetLanguage, title }) => {
   const [copied, setCopied] = useState(false);
   const outputRef = useRef<HTMLDivElement>(null);
   
@@ -55,7 +56,7 @@ export const TranslationOutput: React.FC<TranslationOutputProps> = ({ text, targ
 
   return (
     <div className="relative">
-      <h3 className="text-xl font-semibold mb-4 text-slate-200">Translation Result</h3>
+      <h3 className="text-xl font-semibold mb-4 text-slate-200">{title}</h3>
       <div 
         ref={outputRef}
         dir={isRtl ? 'rtl' : 'ltr'}

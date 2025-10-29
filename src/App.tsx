@@ -4,9 +4,9 @@ import { FileUpload } from './components/FileUpload';
 import { TranslationOutput } from './components/TranslationOutput';
 import { Loader } from './components/Loader';
 import { ErrorAlert } from './components/ErrorAlert';
-import { TranslateIcon, PauseIcon, PlayIcon, DownloadIcon } from './components/icons';
+import { TranslateIcon, PauseIcon, PlayIcon, DownloadIcon, SparklesIcon } from './components/icons';
 import { usePdfParser } from './hooks/usePdfParser';
-import { translateTextInChunks } from './services/openAiService';
+import { translateTextInChunks, formatTextInChunks } from './services/openAiService';
 import { LANGUAGES } from './constants';
 
 // marked.js is loaded from a CDN, so we need to declare the global variable for TypeScript
@@ -17,155 +17,146 @@ interface TranslationProgress {
   total: number;
 }
 
+type Operation = 'translate' | 'format' | null;
+
 const App: React.FC = () => {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [targetLanguage, setTargetLanguage] = useState<string>(LANGUAGES[0].value);
-  const [translatedText, setTranslatedText] = useState<string>('');
-  const [isTranslating, setIsTranslating] = useState<boolean>(false);
+  const [outputText, setOutputText] = useState<string>('');
+  const [activeOperation, setActiveOperation] = useState<Operation>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [translationProgress, setTranslationProgress] = useState<TranslationProgress | null>(null);
+  const [progress, setProgress] = useState<TranslationProgress | null>(null);
+  const [outputTitle, setOutputTitle] = useState<string>('Resultado');
   const isCancelledRef = useRef(false);
 
   const { extractedText, isParsing, parsingError } = usePdfParser(pdfFile);
 
   const handleFileChange = (file: File | null) => {
-    if (isTranslating) {
+    if (activeOperation) {
       isCancelledRef.current = true;
     }
-    setIsTranslating(false);
+    setActiveOperation(null);
     setIsPaused(false);
     setPdfFile(file);
-    setTranslatedText('');
+    setOutputText('');
     setError(null);
-    setTranslationProgress(null);
+    setProgress(null);
   };
   
   const handlePauseResume = () => {
     setIsPaused(prev => !prev);
   }
 
-  const handleTranslate = useCallback(async () => {
-    if (!extractedText || !targetLanguage) {
-      setError('No text extracted from PDF or no language selected.');
+  const startOperation = async (operation: 'translate' | 'format') => {
+    if (!extractedText) {
+      setError('Nenhum texto extraído do PDF.');
       return;
     }
     
     isCancelledRef.current = false;
-    setIsTranslating(true);
+    setActiveOperation(operation);
     setIsPaused(false);
     setError(null);
-    setTranslatedText('');
-    setTranslationProgress({ current: 0, total: 0 });
+    setOutputText('');
+    setProgress({ current: 0, total: 0 });
+    setOutputTitle(operation === 'translate' ? `Tradução para ${targetLanguage}` : 'Texto Formatado');
+
+    const onProgress = (p: { current: number; total: number; translatedChunkStream: string }) => {
+      setProgress({ current: p.current, total: p.total });
+      setOutputText((prev) => prev + p.translatedChunkStream);
+    };
 
     try {
-      await translateTextInChunks(
-        extractedText, 
-        targetLanguage, 
-        (progress) => { // onProgress
-          setTranslationProgress({ current: progress.current, total: progress.total });
-          setTranslatedText((prev) => prev + progress.translatedChunkStream);
-        },
-        async () => {}, // onChunkComplete (no-op as we are not saving to docs anymore)
-        () => isPaused,
-        () => isCancelledRef.current
-      );
+      if (operation === 'translate') {
+        await translateTextInChunks(extractedText, targetLanguage, onProgress, async () => {}, () => isPaused, () => isCancelledRef.current);
+      } else {
+        await formatTextInChunks(extractedText, onProgress, async () => {}, () => isPaused, () => isCancelledRef.current);
+      }
     } catch (e: unknown) {
       if (!isCancelledRef.current) {
-        let errorMessage = e instanceof Error ? e.message : 'An unknown error occurred.';
-        
+        let errorMessage = e instanceof Error ? e.message : 'Ocorreu um erro desconhecido.';
         if (errorMessage.toLowerCase().includes('quota')) {
-            errorMessage = 'You have exceeded your API quota. Please check your OpenAI account for billing details and rate limits.';
+            errorMessage = 'Você excedeu sua cota de API. Verifique sua conta OpenAI para detalhes de faturamento.';
         }
-        
         setError(errorMessage);
         console.error(e);
       }
     } finally {
       if (!isCancelledRef.current) {
-        setIsTranslating(false);
+        setActiveOperation(null);
         setIsPaused(false);
-        setTranslationProgress(null);
+        setProgress(null);
       }
     }
-  }, [extractedText, targetLanguage, isPaused]);
+  };
   
-  const handleDownloadMd = () => {
-    if (!translatedText) return;
-    const blob = new Blob([translatedText], { type: 'text/markdown;charset=utf-8' });
+  const handleDownload = (format: 'md' | 'doc') => {
+    if (!outputText) return;
+
+    const originalFileName = pdfFile?.name.replace(/\.pdf$/i, '') || 'document';
+    const suffix = outputTitle.startsWith('Tradução') ? targetLanguage : 'formatted';
+    const fileName = `${originalFileName}_${suffix}.${format}`;
+    
+    let blob;
+    if (format === 'doc') {
+        if (typeof marked === 'undefined') {
+            setError('Não foi possível gerar o arquivo .doc porque uma biblioteca necessária está faltando.');
+            return;
+        }
+        const htmlContent = marked.parse(outputText);
+        const htmlString = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${outputTitle}</title></head><body>${htmlContent}</body></html>`;
+        blob = new Blob([htmlString], { type: 'application/msword' });
+    } else {
+        blob = new Blob([outputText], { type: 'text/markdown;charset=utf-8' });
+    }
+
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    const originalFileName = pdfFile?.name.replace(/\.pdf$/i, '') || 'translation';
-    link.download = `${originalFileName}_${targetLanguage}.md`;
+    link.download = fileName;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
-  const handleDownloadDoc = () => {
-    if (!translatedText) return;
+  const canStartOperation = pdfFile && extractedText && !isParsing && !activeOperation;
 
-    if (typeof marked === 'undefined') {
-      setError('Could not generate .doc file because a required library is missing.');
-      return;
+  const renderActionButtons = () => {
+    if (activeOperation) {
+      return (
+        <button
+          onClick={handlePauseResume}
+          className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-lg hover:bg-indigo-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-indigo-500"
+        >
+          {isPaused ? <PlayIcon /> : <PauseIcon />}
+          {isPaused ? 'Continuar' : 'Pausar'}
+        </button>
+      );
     }
 
-    const htmlContent = marked.parse(translatedText);
-    const htmlString = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="UTF-8">
-          <title>Translation</title>
-        </head>
-        <body>
-          ${htmlContent}
-        </body>
-      </html>
-    `;
-
-    const blob = new Blob([htmlString], { type: 'application/msword' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const originalFileName = pdfFile?.name.replace(/\.pdf$/i, '') || 'translation';
-    link.download = `${originalFileName}_${targetLanguage}.doc`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    return (
+      <div className="flex flex-wrap justify-center gap-4">
+        <button
+          onClick={() => startOperation('translate')}
+          disabled={!canStartOperation}
+          className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-lg hover:bg-indigo-500 disabled:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-70 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-indigo-500"
+        >
+          <TranslateIcon />
+          Traduzir
+        </button>
+        <button
+          onClick={() => startOperation('format')}
+          disabled={!canStartOperation}
+          className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-teal-600 text-white font-semibold rounded-lg shadow-lg hover:bg-teal-500 disabled:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-70 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-teal-500"
+        >
+          <SparklesIcon />
+          Formatar Texto
+        </button>
+      </div>
+    );
   };
-
-  const canStartTranslate = pdfFile && extractedText && !isParsing && !isTranslating;
-
-  const getButtonState = () => {
-    if (isTranslating) {
-      if (isPaused) {
-        return {
-          text: 'Resume',
-          icon: <PlayIcon />,
-          action: handlePauseResume,
-          disabled: false,
-        };
-      }
-      return {
-        text: 'Pause',
-        icon: <PauseIcon />,
-        action: handlePauseResume,
-        disabled: false,
-      };
-    }
-    return {
-      text: 'Translate',
-      icon: <TranslateIcon />,
-      action: handleTranslate,
-      disabled: !canStartTranslate,
-    };
-  };
-
-  const buttonState = getButtonState();
 
   return (
     <div className="min-h-screen bg-slate-900 font-sans text-slate-200 flex flex-col items-center p-4 sm:p-6 lg:p-8">
@@ -175,7 +166,7 @@ const App: React.FC = () => {
             AI PDF Translator
           </h1>
           <p className="text-slate-400 mt-2 text-lg">
-            Upload a PDF, choose a language, and let AI do the rest.
+            Faça upload de um PDF, escolha um idioma e deixe a IA fazer o resto.
           </p>
         </header>
 
@@ -190,14 +181,7 @@ const App: React.FC = () => {
 
           {pdfFile && extractedText && !isParsing && (
             <div className="mt-8 text-center">
-              <button
-                onClick={buttonState.action}
-                disabled={buttonState.disabled}
-                className="inline-flex items-center justify-center gap-2 px-8 py-4 bg-indigo-600 text-white font-semibold rounded-lg shadow-lg hover:bg-indigo-500 disabled:bg-slate-600 disabled:cursor-not-allowed disabled:opacity-70 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-indigo-500"
-              >
-                {buttonState.icon}
-                {buttonState.text}
-              </button>
+              {renderActionButtons()}
             </div>
           )}
           
@@ -205,27 +189,27 @@ const App: React.FC = () => {
           {error && <ErrorAlert message={error} onDismiss={() => setError(null)} />}
           
           <div className="mt-8">
-            {isTranslating && translationProgress && (
+            {activeOperation && progress && (
               <Loader 
-                current={translationProgress.current} 
-                total={translationProgress.total} 
+                current={progress.current} 
+                total={progress.total} 
                 isPaused={isPaused}
               />
             )}
-            {translatedText && (
-              <TranslationOutput text={translatedText} targetLanguage={targetLanguage} />
+            {outputText && (
+              <TranslationOutput text={outputText} targetLanguage={targetLanguage} title={outputTitle} />
             )}
-            {!isTranslating && translatedText && (
+            {!activeOperation && outputText && (
               <div className="mt-6 text-center flex flex-wrap justify-center gap-4">
                 <button
-                  onClick={handleDownloadMd}
+                  onClick={() => handleDownload('md')}
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-sky-600 text-white font-semibold rounded-lg shadow-lg hover:bg-sky-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-sky-500"
                 >
                   <DownloadIcon />
                   Download (.md)
                 </button>
                 <button
-                  onClick={handleDownloadDoc}
+                  onClick={() => handleDownload('doc')}
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-lg hover:bg-blue-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-blue-500"
                 >
                   <DownloadIcon />
