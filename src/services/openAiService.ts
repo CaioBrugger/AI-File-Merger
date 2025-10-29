@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 
-const CHUNK_SIZE = 15000; // Max characters per chunk
+const CHUNK_SIZE = 4000; // Max characters per chunk
 
 // Helper function to split text into chunks
 const chunkText = (text: string): string[] => {
@@ -80,7 +80,7 @@ const executeApiCallInChunks = async (
 
         try {
             const stream = await openai.chat.completions.create({
-                model: 'gpt-4o',
+                model: 'gpt-4o-mini',
                 messages: [
                     { role: 'system', content: systemPrompt },
                     { role: 'user', content: chunk }
