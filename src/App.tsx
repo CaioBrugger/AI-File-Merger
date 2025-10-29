@@ -9,6 +9,9 @@ import { usePdfParser } from './hooks/usePdfParser';
 import { translateTextInChunks } from './services/openAiService';
 import { LANGUAGES } from './constants';
 
+// marked.js is loaded from a CDN, so we need to declare the global variable for TypeScript
+declare const marked: any;
+
 interface TranslationProgress {
   current: number;
   total: number;
@@ -71,7 +74,6 @@ const App: React.FC = () => {
       if (!isCancelledRef.current) {
         let errorMessage = e instanceof Error ? e.message : 'An unknown error occurred.';
         
-        // The service provides user-friendly quota messages, but we can add a fallback.
         if (errorMessage.toLowerCase().includes('quota')) {
             errorMessage = 'You have exceeded your API quota. Please check your OpenAI account for billing details and rate limits.';
         }
@@ -88,7 +90,7 @@ const App: React.FC = () => {
     }
   }, [extractedText, targetLanguage, isPaused]);
   
-  const handleDownload = () => {
+  const handleDownloadMd = () => {
     if (!translatedText) return;
     const blob = new Blob([translatedText], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -96,6 +98,40 @@ const App: React.FC = () => {
     link.href = url;
     const originalFileName = pdfFile?.name.replace(/\.pdf$/i, '') || 'translation';
     link.download = `${originalFileName}_${targetLanguage}.md`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadDoc = () => {
+    if (!translatedText) return;
+
+    if (typeof marked === 'undefined') {
+      setError('Could not generate .doc file because a required library is missing.');
+      return;
+    }
+
+    const htmlContent = marked.parse(translatedText);
+    const htmlString = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="UTF-8">
+          <title>Translation</title>
+        </head>
+        <body>
+          ${htmlContent}
+        </body>
+      </html>
+    `;
+
+    const blob = new Blob([htmlString], { type: 'application/msword' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const originalFileName = pdfFile?.name.replace(/\.pdf$/i, '') || 'translation';
+    link.download = `${originalFileName}_${targetLanguage}.doc`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -180,13 +216,20 @@ const App: React.FC = () => {
               <TranslationOutput text={translatedText} targetLanguage={targetLanguage} />
             )}
             {!isTranslating && translatedText && (
-              <div className="mt-6 text-center">
+              <div className="mt-6 text-center flex flex-wrap justify-center gap-4">
                 <button
-                  onClick={handleDownload}
+                  onClick={handleDownloadMd}
                   className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-sky-600 text-white font-semibold rounded-lg shadow-lg hover:bg-sky-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-sky-500"
                 >
                   <DownloadIcon />
-                  Download Translation (.md)
+                  Download (.md)
+                </button>
+                <button
+                  onClick={handleDownloadDoc}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-lg hover:bg-blue-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-blue-500"
+                >
+                  <DownloadIcon />
+                  Download (.doc)
                 </button>
               </div>
             )}
