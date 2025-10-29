@@ -6,7 +6,7 @@ import { Loader } from './components/Loader';
 import { ErrorAlert } from './components/ErrorAlert';
 import { TranslateIcon, PauseIcon, PlayIcon, DownloadIcon } from './components/icons';
 import { usePdfParser } from './hooks/usePdfParser';
-import { translateTextInChunks } from './services/geminiService';
+import { translateTextInChunks } from './services/openAiService';
 import { LANGUAGES } from './constants';
 
 interface TranslationProgress {
@@ -71,9 +71,9 @@ const App: React.FC = () => {
       if (!isCancelledRef.current) {
         let errorMessage = e instanceof Error ? e.message : 'An unknown error occurred.';
         
-        // Make the quota message more user-friendly
+        // The service provides user-friendly quota messages, but we can add a fallback.
         if (errorMessage.toLowerCase().includes('quota')) {
-            errorMessage = 'User has exceeded quota. This can happen with free-tier keys when translating large documents. Please wait a moment and try again, or check your Google AI Studio account for rate limits.';
+            errorMessage = 'You have exceeded your API quota. Please check your OpenAI account for billing details and rate limits.';
         }
         
         setError(errorMessage);
@@ -193,7 +193,7 @@ const App: React.FC = () => {
           </div>
         </main>
         <footer className="text-center mt-8 text-slate-500 text-sm">
-          <p>Powered by Google Gemini</p>
+          <p>Powered by OpenAI</p>
         </footer>
       </div>
     </div>

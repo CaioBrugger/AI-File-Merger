@@ -6,8 +6,6 @@
 
 This contains everything you need to run your app locally.
 
-View your app in AI Studio: https://ai.studio/apps/drive/1188_uZ6h9r77voPQdNSnkdi4DvZb5m1e
-
 ## Run Locally
 
 **Prerequisites:**  Node.js
@@ -15,6 +13,8 @@ View your app in AI Studio: https://ai.studio/apps/drive/1188_uZ6h9r77voPQdNSnkd
 
 1. Install dependencies:
    `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
+2. Create a file named `.env.local` and add your OpenAI API key:
+   `OPENAI_API_KEY=your_api_key_here`
+   You can get a key from [platform.openai.com](https://platform.openai.com/).
 3. Run the app:
    `npm run dev`

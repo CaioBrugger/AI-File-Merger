@@ -1,0 +1,126 @@
+import OpenAI from 'openai';
+
+const CHUNK_SIZE = 15000; // Max characters per chunk
+
+// Helper function to split text into chunks
+const chunkText = (text: string): string[] => {
+  const chunks: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    let endIndex = i + CHUNK_SIZE;
+    if (endIndex < text.length) {
+      // Try to find a natural break (end of paragraph) to avoid splitting mid-sentence
+      const lastParagraphBreak = text.lastIndexOf('\n\n', endIndex);
+      if (lastParagraphBreak > i + (CHUNK_SIZE / 2)) { // Only break if it's a reasonable chunk size
+        endIndex = lastParagraphBreak;
+      }
+    }
+    chunks.push(text.substring(i, endIndex));
+    i = endIndex;
+  }
+  return chunks;
+};
+
+export const translateTextInChunks = async (
+  textToTranslate: string,
+  targetLanguage: string,
+  onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
+  onChunkComplete: (translatedChunk: string) => Promise<void>,
+  getIsPaused: () => boolean,
+  getIsCancelled: () => boolean
+): Promise<void> => {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error("OpenAI API key is not configured. Please set OPENAI_API_KEY in your environment.");
+  }
+  
+  if (!textToTranslate) {
+    return;
+  }
+
+  const openai = new OpenAI({ apiKey, dangerouslyAllowBrowser: true });
+  const textChunks = chunkText(textToTranslate);
+  const totalChunks = textChunks.length;
+
+  for (let i = 0; i < totalChunks; i++) {
+    if (getIsCancelled()) {
+      console.log('Translation cancelled.');
+      return;
+    }
+
+    // Signal the start of a new chunk
+    onProgress({ current: i + 1, total: totalChunks, translatedChunkStream: '' });
+
+    while (getIsPaused()) {
+      await new Promise(resolve => setTimeout(resolve, 200)); // wait 200ms before checking again
+      if (getIsCancelled()) {
+        console.log('Translation cancelled while paused.');
+        return;
+      }
+    }
+    
+    const chunk = textChunks[i];
+    
+    const systemPrompt = `
+      You are an expert multilingual translator specializing in academic and theological texts.
+      Your task is to translate the user's text into ${targetLanguage}.
+
+      IMPORTANT INSTRUCTIONS:
+      1. The source text may contain passages in their original languages, such as Biblical Hebrew or Greek, often with diacritics or vowel points.
+      2. You MUST preserve these original language passages EXACTLY as they are, without translating them.
+      3. Ensure that when you output these preserved passages (especially Hebrew), the characters and their associated vowel points (nikkud) are encoded correctly so they will render properly in a right-to-left (RTL) context.
+      4. Translate all other text surrounding these passages into ${targetLanguage}.
+      5. Maintain the original formatting (paragraphs, line breaks) of the document.
+      6. Do not add any extra commentary, headers, or footers. Provide only the translation mixed with the preserved original-language text.
+      7. Format the final output using Markdown for a clean and organized presentation. Use headings, lists, bold text, and other elements where appropriate to improve readability.
+    `;
+
+    try {
+      const stream = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: chunk }
+        ],
+        stream: true,
+      });
+
+      let fullChunkTranslation = '';
+      for await (const part of stream) {
+        if (getIsCancelled()) {
+          console.log('Translation cancelled during stream.');
+          stream.controller.abort();
+          return; 
+        }
+        const translatedChunkStream = part.choices[0]?.delta?.content || '';
+        if (translatedChunkStream) {
+            fullChunkTranslation += translatedChunkStream;
+            onProgress({ current: i + 1, total: totalChunks, translatedChunkStream });
+        }
+      }
+
+      await onChunkComplete(fullChunkTranslation);
+
+    } catch (error) {
+      console.error(`Error translating chunk ${i + 1}:`, error);
+      if (!getIsCancelled()) {
+        if (error instanceof OpenAI.APIError) {
+            let message = `OpenAI API Error: ${error.status} ${error.name}.`;
+            if (error.code === 'insufficient_quota') {
+                message = 'You have exceeded your OpenAI API quota. Please check your plan and billing details.';
+            } else if (error.code === 'invalid_api_key') {
+                message = 'Invalid OpenAI API key. Please check your API key and try again.';
+            }
+            throw new Error(message);
+        }
+        const originalMessage = error instanceof Error ? error.message : 'An unknown error occurred.';
+        throw new Error(`Failed to call the OpenAI API: ${originalMessage}`);
+      }
+    }
+
+    // Add a delay between chunks to avoid hitting API rate limits
+    if (i < totalChunks - 1) {
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+  }
+};

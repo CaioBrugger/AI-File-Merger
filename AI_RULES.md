@@ -12,7 +12,7 @@ This application is built with a modern, lightweight tech stack:
 -   **State Management:** React's built-in hooks (`useState`, `useCallback`, `useRef`) are used for managing component state.
 -   **PDF Parsing:** `pdf.js` (loaded via CDN) is used to extract text content from uploaded PDF files.
 -   **Markdown Rendering:** `marked` (loaded via CDN) is used to render the translated Markdown output into HTML.
--   **AI Service:** The `@google/genai` library is used to interact with the Google Gemini API for translation.
+-   **AI Service:** The `openai` library is used to interact with the OpenAI API for translation.
 -   **Icons:** Custom SVG components located in `src/components/icons.tsx` are used for all icons.
 
 ## Library Usage Rules
@@ -25,7 +25,7 @@ To maintain a clean and focused codebase, please adhere to the following rules w
 
 3.  **State Management:** Continue using React's built-in hooks for state management. Do not introduce complex state management libraries like Redux or Zustand unless the application's complexity grows significantly and it is agreed upon by the team.
 
-4.  **API Calls:** All interactions with the Gemini API should be handled through the `@google/genai` package. For other potential HTTP requests, use the native `fetch` API.
+4.  **API Calls:** All interactions with the OpenAI API should be handled through the `openai` package. For other potential HTTP requests, use the native `fetch` API.
 
 5.  **Component Structure:**
     -   Place all reusable components in the `src/components/` directory.
