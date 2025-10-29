@@ -1,0 +1,5 @@
+{
+  "name": "AI PDF Translator",
+  "description": "An application that uses AI to translate the text content of any PDF file into a selected language, providing a seamless and intuitive user experience.",
+  "requestFramePermissions": []
+}
