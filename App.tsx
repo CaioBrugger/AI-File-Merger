@@ -1,12 +1,12 @@
 import React, { useState, useCallback, useRef } from 'react';
-import { LanguageSelector } from './components/LanguageSelector';
-import { FileUpload } from './components/FileUpload';
-import { TranslationOutput } from './components/TranslationOutput';
-import { Loader } from './components/Loader';
-import { ErrorAlert } from './components/ErrorAlert';
-import { TranslateIcon, PauseIcon, PlayIcon, DownloadIcon } from './components/icons';
-import { usePdfParser } from './hooks/usePdfParser';
-import { translateTextInChunks } from './services/openAiService';
+import { LanguageSelector } from './src/components/LanguageSelector';
+import { FileUpload } from './src/components/FileUpload';
+import { TranslationOutput } from './src/components/TranslationOutput';
+import { Loader } from './src/components/Loader';
+import { ErrorAlert } from './src/components/ErrorAlert';
+import { TranslateIcon, PauseIcon, PlayIcon, DownloadIcon } from './src/components/icons';
+import { usePdfParser } from './src/hooks/usePdfParser';
+import { translateTextInChunks } from './src/services/openAiService';
 import { LANGUAGES } from './constants';
 
 interface TranslationProgress {
