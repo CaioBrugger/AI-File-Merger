@@ -46,7 +46,6 @@ const executeApiCallInChunks = async (
     textToProcess: string,
     systemPrompt: string,
     onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
-    onChunkComplete: (translatedChunk: string) => Promise<void>,
     getIsPaused: () => boolean,
     getIsCancelled: () => boolean
 ) => {
@@ -88,15 +87,11 @@ const executeApiCallInChunks = async (
                 stream: true,
             });
 
-            const fullChunkContent = await processStream(
+            await processStream(
                 stream,
                 (progress) => onProgress({ current: i + 1, total: totalChunks, ...progress }),
                 getIsCancelled
             );
-
-            if (fullChunkContent) {
-                await onChunkComplete(fullChunkContent);
-            }
 
         } catch (error) {
             console.error(`Error processing chunk ${i + 1}:`, error);
@@ -124,7 +119,9 @@ const executeApiCallInChunks = async (
 export const translateTextInChunks = (
     textToTranslate: string,
     targetLanguage: string,
-    ...args: [any, any, any, any]
+    onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
+    getIsPaused: () => boolean,
+    getIsCancelled: () => boolean
 ) => {
     const systemPrompt = `
       You are an expert multilingual translator specializing in academic and theological texts.
@@ -139,12 +136,14 @@ export const translateTextInChunks = (
       6. Do not add any extra commentary, headers, or footers. Provide only the translation mixed with the preserved original-language text.
       7. Structure the output using Markdown for excellent readability. Actively identify sections and create a clear hierarchy using headings (#), subheadings (##, ###), and bullet points (*). Use bold text (**text**) to emphasize key terms. This is crucial for making the document easy to navigate.
     `;
-    return executeApiCallInChunks(textToTranslate, systemPrompt, ...args);
+    return executeApiCallInChunks(textToTranslate, systemPrompt, onProgress, getIsPaused, getIsCancelled);
 };
 
 export const formatTextInChunks = (
     textToFormat: string,
-    ...args: [any, any, any, any]
+    onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
+    getIsPaused: () => boolean,
+    getIsCancelled: () => boolean
 ) => {
     const systemPrompt = `
       You are an expert document formatter. Your task is to analyze the following text and structure it using Markdown for excellent readability.
@@ -157,5 +156,5 @@ export const formatTextInChunks = (
       5. Maintain the original meaning and paragraph structure where appropriate.
       6. Do not add any extra commentary, headers, or footers. Provide only the formatted text.
     `;
-    return executeApiCallInChunks(textToFormat, systemPrompt, ...args);
+    return executeApiCallInChunks(textToFormat, systemPrompt, onProgress, getIsPaused, getIsCancelled);
 };

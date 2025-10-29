@@ -69,9 +69,9 @@ const App: React.FC = () => {
 
     try {
       if (operation === 'translate') {
-        await translateTextInChunks(extractedText, targetLanguage, onProgress, async () => {}, () => isPaused, () => isCancelledRef.current);
+        await translateTextInChunks(extractedText, targetLanguage, onProgress, () => isPaused, () => isCancelledRef.current);
       } else {
-        await formatTextInChunks(extractedText, onProgress, async () => {}, () => isPaused, () => isCancelledRef.current);
+        await formatTextInChunks(extractedText, onProgress, () => isPaused, () => isCancelledRef.current);
       }
     } catch (e: unknown) {
       if (!isCancelledRef.current) {
