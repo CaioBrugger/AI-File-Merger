@@ -29,9 +29,9 @@ export const translateTextInChunks = async (
   getIsPaused: () => boolean,
   getIsCancelled: () => boolean
 ): Promise<void> => {
-  const apiKey = process.env.OPENAI_API_KEY;
+  const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
   if (!apiKey) {
-    throw new Error("OpenAI API key is not configured. Please set OPENAI_API_KEY in your environment.");
+    throw new Error("OpenAI API key is not configured. Please set VITE_OPENAI_API_KEY in your .env.local file.");
   }
   
   if (!textToTranslate) {

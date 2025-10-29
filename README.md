@@ -14,7 +14,7 @@ This contains everything you need to run your app locally.
 1. Install dependencies:
    `npm install`
 2. Create a file named `.env.local` and add your OpenAI API key:
-   `OPENAI_API_KEY=your_api_key_here`
+   `VITE_OPENAI_API_KEY=your_api_key_here`
    You can get a key from [platform.openai.com](https://platform.openai.com/).
 3. Run the app:
    `npm run dev`
