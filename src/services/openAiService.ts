@@ -72,7 +72,7 @@ export const translateTextInChunks = async (
       4. Translate all other text surrounding these passages into ${targetLanguage}.
       5. Maintain the original formatting (paragraphs, line breaks) of the document.
       6. Do not add any extra commentary, headers, or footers. Provide only the translation mixed with the preserved original-language text.
-      7. Format the final output using Markdown for a clean and organized presentation. Use headings, lists, bold text, and other elements where appropriate to improve readability.
+      7. Structure the output using Markdown for excellent readability. Actively identify sections and create a clear hierarchy using headings (#), subheadings (##, ###), and bullet points (*). Use bold text (**text**) to emphasize key terms. This is crucial for making the document easy to navigate.
     `;
 
     try {
