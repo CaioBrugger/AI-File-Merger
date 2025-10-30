@@ -1,4 +1,5 @@
 import React from 'react';
+import JSZip from 'jszip';
 import { DownloadIcon } from './icons';
 
 interface Chunk {
@@ -34,16 +35,32 @@ export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFi
     onChunkDownloaded(chunk.chunkNumber);
   };
 
-  const handleDownloadAll = () => {
-    chunks.forEach((chunk, index) => {
-      // Adiciona um pequeno delay para ajudar o navegador a gerenciar múltiplos downloads
-      setTimeout(() => {
-        const fileName = `${baseFileName}_${targetLanguage}_chunk_${chunk.chunkNumber}.md`;
-        downloadFile(chunk.content, fileName);
-      }, index * 300);
+  const handleDownloadAll = async () => {
+    const zip = new JSZip();
+    
+    chunks.forEach(chunk => {
+      const fileName = `${baseFileName}_${targetLanguage}_chunk_${chunk.chunkNumber}.md`;
+      zip.file(fileName, chunk.content);
     });
-    // Após iniciar todos os downloads, notifica o componente pai para limpar a lista
-    onAllChunksDownloaded();
+
+    try {
+      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      const zipFileName = `${baseFileName}_${targetLanguage}_translation.zip`;
+      
+      const url = URL.createObjectURL(zipBlob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = zipFileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
+      onAllChunksDownloaded();
+    } catch (error) {
+      console.error("Failed to create zip file:", error);
+      // Opcional: Adicionar um alerta de erro para o usuário
+    }
   };
 
   if (chunks.length === 0) {
@@ -60,7 +77,7 @@ export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFi
             className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg shadow-lg hover:bg-green-500 transition-all duration-300"
           >
             <DownloadIcon />
-            Baixar Todos
+            Baixar Todos (.zip)
           </button>
         )}
       </div>
