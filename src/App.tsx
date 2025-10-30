@@ -1,20 +1,22 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { LanguageSelector } from './components/LanguageSelector';
 import { FileUpload } from './components/FileUpload';
-import { TranslationOutput } from './components/TranslationOutput';
 import { Loader } from './components/Loader';
 import { ErrorAlert } from './components/ErrorAlert';
-import { TranslateIcon, PauseIcon, PlayIcon, DownloadIcon, SparklesIcon } from './components/icons';
+import { ChunkDownloader } from './components/ChunkDownloader';
+import { TranslateIcon, PauseIcon, PlayIcon, SparklesIcon } from './components/icons';
 import { usePdfParser } from './hooks/usePdfParser';
 import { translateTextInChunks, formatTextInChunks } from './services/openAiService';
 import { LANGUAGES } from './constants';
 
-// marked.js is loaded from a CDN, so we need to declare the global variable for TypeScript
-declare const marked: any;
-
 interface TranslationProgress {
   current: number;
   total: number;
+}
+
+interface CompletedChunk {
+  chunkNumber: number;
+  content: string;
 }
 
 type Operation = 'translate' | 'format' | null;
@@ -22,14 +24,12 @@ type Operation = 'translate' | 'format' | null;
 const App: React.FC = () => {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [targetLanguage, setTargetLanguage] = useState<string>(LANGUAGES[0].value);
-  const [outputText, setOutputText] = useState<string>('');
   const [activeOperation, setActiveOperation] = useState<Operation>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<TranslationProgress | null>(null);
-  const [outputTitle, setOutputTitle] = useState<string>('Resultado');
+  const [completedChunks, setCompletedChunks] = useState<CompletedChunk[]>([]);
   const isCancelledRef = useRef(false);
-  const outputTextRef = useRef<string>('');
 
   const { extractedText, isParsing, parsingError } = usePdfParser(pdfFile);
 
@@ -40,10 +40,9 @@ const App: React.FC = () => {
     setActiveOperation(null);
     setIsPaused(false);
     setPdfFile(file);
-    setOutputText('');
-    outputTextRef.current = '';
     setError(null);
     setProgress(null);
+    setCompletedChunks([]);
   };
   
   const handlePauseResume = () => {
@@ -60,38 +59,24 @@ const App: React.FC = () => {
     setActiveOperation(operation);
     setIsPaused(false);
     setError(null);
-    setOutputText('');
-    outputTextRef.current = '';
     setProgress({ current: 0, total: 0 });
-    setOutputTitle(operation === 'translate' ? `Tradução para ${targetLanguage}` : 'Texto Formatado');
-
-    let updateCounter = 0;
-    const UPDATE_FREQUENCY = 200; // Update UI every 200 chunks (increased from 50)
+    setCompletedChunks([]);
 
     const onProgress = (p: { current: number; total: number; translatedChunkStream: string }) => {
+      // We only care about current and total for the loader now
       setProgress({ current: p.current, total: p.total });
-      
-      // Accumulate text in ref (doesn't trigger re-render)
-      outputTextRef.current += p.translatedChunkStream;
-      updateCounter++;
-      
-      // Only update the state (and trigger re-render) periodically
-      if (updateCounter >= UPDATE_FREQUENCY) {
-        setOutputText(outputTextRef.current);
-        updateCounter = 0;
-      }
+    };
+
+    const onChunkComplete = (chunk: CompletedChunk) => {
+      setCompletedChunks(prev => [...prev, chunk]);
     };
 
     try {
       if (operation === 'translate') {
-        await translateTextInChunks(extractedText, targetLanguage, onProgress, () => isPaused, () => isCancelledRef.current);
+        await translateTextInChunks(extractedText, targetLanguage, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current);
       } else {
-        await formatTextInChunks(extractedText, onProgress, () => isPaused, () => isCancelledRef.current);
+        await formatTextInChunks(extractedText, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current);
       }
-      
-      // Final update to ensure all text is displayed
-      setOutputText(outputTextRef.current);
-      
     } catch (e: unknown) {
       if (!isCancelledRef.current) {
         let errorMessage = e instanceof Error ? e.message : 'Ocorreu um erro desconhecido.';
@@ -110,36 +95,6 @@ const App: React.FC = () => {
     }
   };
   
-  const handleDownload = (format: 'md' | 'doc') => {
-    if (!outputText) return;
-
-    const originalFileName = pdfFile?.name.replace(/\.pdf$/i, '') || 'document';
-    const suffix = outputTitle.startsWith('Tradução') ? targetLanguage : 'formatted';
-    const fileName = `${originalFileName}_${suffix}.${format}`;
-    
-    let blob;
-    if (format === 'doc') {
-        if (typeof marked === 'undefined') {
-            setError('Não foi possível gerar o arquivo .doc porque uma biblioteca necessária está faltando.');
-            return;
-        }
-        const htmlContent = marked.parse(outputText);
-        const htmlString = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${outputTitle}</title></head><body>${htmlContent}</body></html>`;
-        blob = new Blob([htmlString], { type: 'application/msword' });
-    } else {
-        blob = new Blob([outputText], { type: 'text/markdown;charset=utf-8' });
-    }
-
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
   const canStartOperation = pdfFile && extractedText && !isParsing && !activeOperation;
 
   const renderActionButtons = () => {
@@ -215,27 +170,11 @@ const App: React.FC = () => {
                 isPaused={isPaused}
               />
             )}
-            {outputText && (
-              <TranslationOutput text={outputText} targetLanguage={targetLanguage} title={outputTitle} />
-            )}
-            {!activeOperation && outputText && (
-              <div className="mt-6 text-center flex flex-wrap justify-center gap-4">
-                <button
-                  onClick={() => handleDownload('md')}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-sky-600 text-white font-semibold rounded-lg shadow-lg hover:bg-sky-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-sky-500"
-                >
-                  <DownloadIcon />
-                  Download (.md)
-                </button>
-                <button
-                  onClick={() => handleDownload('doc')}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-blue-600 text-white font-semibold rounded-lg shadow-lg hover:bg-blue-500 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-offset-slate-900 focus:ring-blue-500"
-                >
-                  <DownloadIcon />
-                  Download (.doc)
-                </button>
-              </div>
-            )}
+            <ChunkDownloader 
+              chunks={completedChunks}
+              baseFileName={pdfFile?.name.replace(/\.pdf$/i, '') || 'document'}
+              targetLanguage={targetLanguage}
+            />
           </div>
         </main>
         <footer className="text-center mt-8 text-slate-500 text-sm">
