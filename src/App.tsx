@@ -29,6 +29,7 @@ const App: React.FC = () => {
   const [progress, setProgress] = useState<TranslationProgress | null>(null);
   const [outputTitle, setOutputTitle] = useState<string>('Resultado');
   const isCancelledRef = useRef(false);
+  const outputTextRef = useRef<string>('');
 
   const { extractedText, isParsing, parsingError } = usePdfParser(pdfFile);
 
@@ -40,6 +41,7 @@ const App: React.FC = () => {
     setIsPaused(false);
     setPdfFile(file);
     setOutputText('');
+    outputTextRef.current = '';
     setError(null);
     setProgress(null);
   };
@@ -59,12 +61,25 @@ const App: React.FC = () => {
     setIsPaused(false);
     setError(null);
     setOutputText('');
+    outputTextRef.current = '';
     setProgress({ current: 0, total: 0 });
     setOutputTitle(operation === 'translate' ? `Tradução para ${targetLanguage}` : 'Texto Formatado');
 
+    let updateCounter = 0;
+    const UPDATE_FREQUENCY = 50; // Update UI every 50 chunks of text
+
     const onProgress = (p: { current: number; total: number; translatedChunkStream: string }) => {
       setProgress({ current: p.current, total: p.total });
-      setOutputText((prev) => prev + p.translatedChunkStream);
+      
+      // Accumulate text in ref (doesn't trigger re-render)
+      outputTextRef.current += p.translatedChunkStream;
+      updateCounter++;
+      
+      // Only update the state (and trigger re-render) periodically
+      if (updateCounter >= UPDATE_FREQUENCY) {
+        setOutputText(outputTextRef.current);
+        updateCounter = 0;
+      }
     };
 
     try {
@@ -73,6 +88,10 @@ const App: React.FC = () => {
       } else {
         await formatTextInChunks(extractedText, onProgress, () => isPaused, () => isCancelledRef.current);
       }
+      
+      // Final update to ensure all text is displayed
+      setOutputText(outputTextRef.current);
+      
     } catch (e: unknown) {
       if (!isCancelledRef.current) {
         let errorMessage = e instanceof Error ? e.message : 'Ocorreu um erro desconhecido.';
