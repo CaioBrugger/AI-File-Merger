@@ -10,9 +10,10 @@ interface ChunkDownloaderProps {
   chunks: Chunk[];
   baseFileName: string;
   targetLanguage: string;
+  onChunkDownloaded: (chunkNumber: number) => void;
 }
 
-export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFileName, targetLanguage }) => {
+export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFileName, targetLanguage, onChunkDownloaded }) => {
   
   const handleDownload = (chunk: Chunk) => {
     const fileName = `${baseFileName}_${targetLanguage}_chunk_${chunk.chunkNumber}.md`;
@@ -25,6 +26,9 @@ export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFi
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+
+    // Notifica o componente pai que o download foi concluído
+    onChunkDownloaded(chunk.chunkNumber);
   };
 
   if (chunks.length === 0) {
