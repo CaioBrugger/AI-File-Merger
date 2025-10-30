@@ -66,7 +66,7 @@ const App: React.FC = () => {
     setOutputTitle(operation === 'translate' ? `Tradução para ${targetLanguage}` : 'Texto Formatado');
 
     let updateCounter = 0;
-    const UPDATE_FREQUENCY = 50; // Update UI every 50 chunks of text
+    const UPDATE_FREQUENCY = 200; // Update UI every 200 chunks (increased from 50)
 
     const onProgress = (p: { current: number; total: number; translatedChunkStream: string }) => {
       setProgress({ current: p.current, total: p.total });

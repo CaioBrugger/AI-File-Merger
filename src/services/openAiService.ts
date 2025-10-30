@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 
-const CHUNK_SIZE = 4000; // Max characters per chunk
+const CHUNK_SIZE = 2000; // Reduced from 4000 to process smaller chunks
 
 // Helper function to split text into chunks
 const chunkText = (text: string): string[] => {
@@ -11,7 +11,7 @@ const chunkText = (text: string): string[] => {
     if (endIndex < text.length) {
       // Try to find a natural break (end of paragraph) to avoid splitting mid-sentence
       const lastParagraphBreak = text.lastIndexOf('\n\n', endIndex);
-      if (lastParagraphBreak > i + (CHUNK_SIZE / 2)) { // Only break if it's a reasonable chunk size
+      if (lastParagraphBreak > i + (CHUNK_SIZE / 2)) {
         endIndex = lastParagraphBreak;
       }
     }
@@ -111,7 +111,7 @@ const executeApiCallInChunks = async (
         }
 
         if (i < totalChunks - 1) {
-            await new Promise(resolve => setTimeout(resolve, 1000));
+            await new Promise(resolve => setTimeout(resolve, 500));
         }
     }
 };
