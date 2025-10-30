@@ -1,12 +1,13 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { LanguageSelector } from './components/LanguageSelector';
 import { FileUpload } from './components/FileUpload';
 import { Loader } from './components/Loader';
 import { ErrorAlert } from './components/ErrorAlert';
 import { ChunkDownloader } from './components/ChunkDownloader';
+import { ResumeFromChunkInput } from './components/ResumeFromChunkInput';
 import { TranslateIcon, PauseIcon, PlayIcon, SparklesIcon } from './components/icons';
 import { usePdfParser } from './hooks/usePdfParser';
-import { translateTextInChunks, formatTextInChunks } from './services/openAiService';
+import { translateTextInChunks, formatTextInChunks, chunkText } from './services/openAiService';
 import { LANGUAGES } from './constants';
 
 interface TranslationProgress {
@@ -24,6 +25,7 @@ type Operation = 'translate' | 'format' | null;
 const App: React.FC = () => {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [targetLanguage, setTargetLanguage] = useState<string>(LANGUAGES[0].value);
+  const [startChunk, setStartChunk] = useState<number>(1);
   const [activeOperation, setActiveOperation] = useState<Operation>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,10 @@ const App: React.FC = () => {
   const isCancelledRef = useRef(false);
 
   const { extractedText, isParsing, parsingError } = usePdfParser(pdfFile);
+
+  const totalChunks = useMemo(() => {
+    return chunkText(extractedText).length;
+  }, [extractedText]);
 
   const handleFileChange = (file: File | null) => {
     if (activeOperation) {
@@ -43,6 +49,7 @@ const App: React.FC = () => {
     setError(null);
     setProgress(null);
     setCompletedChunks([]);
+    setStartChunk(1);
   };
   
   const handlePauseResume = () => {
@@ -71,7 +78,6 @@ const App: React.FC = () => {
     setCompletedChunks([]);
 
     const onProgress = (p: { current: number; total: number; translatedChunkStream: string }) => {
-      // We only care about current and total for the loader now
       setProgress({ current: p.current, total: p.total });
     };
 
@@ -81,9 +87,9 @@ const App: React.FC = () => {
 
     try {
       if (operation === 'translate') {
-        await translateTextInChunks(extractedText, targetLanguage, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current);
+        await translateTextInChunks(extractedText, targetLanguage, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current, startChunk);
       } else {
-        await formatTextInChunks(extractedText, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current);
+        await formatTextInChunks(extractedText, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current, startChunk);
       }
     } catch (e: unknown) {
       if (!isCancelledRef.current) {
@@ -160,6 +166,17 @@ const App: React.FC = () => {
               onLanguageChange={setTargetLanguage}
             />
           </div>
+
+          {pdfFile && extractedText && !isParsing && !activeOperation && (
+            <div className="mt-6 grid grid-cols-1 gap-6">
+              <ResumeFromChunkInput 
+                value={startChunk}
+                max={totalChunks}
+                onChange={setStartChunk}
+                disabled={!canStartOperation}
+              />
+            </div>
+          )}
 
           {pdfFile && extractedText && !isParsing && (
             <div className="mt-8 text-center">

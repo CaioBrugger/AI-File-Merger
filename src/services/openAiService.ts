@@ -2,7 +2,8 @@ import OpenAI from 'openai';
 
 const CHUNK_SIZE = 4000;
 
-const chunkText = (text: string): string[] => {
+export const chunkText = (text: string): string[] => {
+  if (!text) return [];
   const chunks: string[] = [];
   let i = 0;
   while (i < text.length) {
@@ -45,7 +46,8 @@ const executeApiCallInChunks = async (
     onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
     onChunkComplete: (chunk: { chunkNumber: number; content: string }) => void,
     getIsPaused: () => boolean,
-    getIsCancelled: () => boolean
+    getIsCancelled: () => boolean,
+    startFromChunk: number
 ) => {
     const apiKey = import.meta.env.VITE_OPENAI_API_KEY;
     if (!apiKey) {
@@ -57,7 +59,7 @@ const executeApiCallInChunks = async (
     const textChunks = chunkText(textToProcess);
     const totalChunks = textChunks.length;
 
-    for (let i = 0; i < totalChunks; i++) {
+    for (let i = startFromChunk - 1; i < totalChunks; i++) {
         if (getIsCancelled()) return;
 
         onProgress({ current: i + 1, total: totalChunks, translatedChunkStream: '' });
@@ -114,13 +116,14 @@ export const translateTextInChunks = (
     onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
     onChunkComplete: (chunk: { chunkNumber: number; content: string }) => void,
     getIsPaused: () => boolean,
-    getIsCancelled: () => boolean
+    getIsCancelled: () => boolean,
+    startFromChunk: number
 ) => {
     const systemPrompt = `You are a professional translator. Your task is to translate the following text into ${targetLanguage}.
 The text is a chunk from a larger document. Maintain the original formatting, including markdown elements like headers, lists, and bold text.
 Translate the content accurately and naturally, preserving the context and tone of the original document.
 Do not add any comments, introductions, or summaries. Only provide the translated text.`;
-    return executeApiCallInChunks(textToTranslate, systemPrompt, onProgress, onChunkComplete, getIsPaused, getIsCancelled);
+    return executeApiCallInChunks(textToTranslate, systemPrompt, onProgress, onChunkComplete, getIsPaused, getIsCancelled, startFromChunk);
 };
 
 export const formatTextInChunks = (
@@ -128,7 +131,8 @@ export const formatTextInChunks = (
     onProgress: (progress: { current: number; total: number; translatedChunkStream: string }) => void,
     onChunkComplete: (chunk: { chunkNumber: number; content: string }) => void,
     getIsPaused: () => boolean,
-    getIsCancelled: () => boolean
+    getIsCancelled: () => boolean,
+    startFromChunk: number
 ) => {
     const systemPrompt = `You are an expert document formatter. Your task is to analyze the following text chunk and reformat it using Markdown for better readability and structure.
 - Identify headings, subheadings, lists (bulleted or numbered), and key phrases.
@@ -137,5 +141,5 @@ export const formatTextInChunks = (
 - Ensure paragraphs are well-defined.
 - Do not alter the original language or content of the text.
 - Do not add any comments, introductions, or summaries. Only provide the reformatted text as a Markdown string.`;
-    return executeApiCallInChunks(textToFormat, systemPrompt, onProgress, onChunkComplete, getIsPaused, getIsCancelled);
+    return executeApiCallInChunks(textToFormat, systemPrompt, onProgress, onChunkComplete, getIsPaused, getIsCancelled, startFromChunk);
 };
