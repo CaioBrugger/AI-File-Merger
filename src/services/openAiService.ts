@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 
-const CHUNK_SIZE = 2000; // Reduced from 4000 to process smaller chunks
+const CHUNK_SIZE = 4000; // Increased back to 4000 for faster processing
 
 // Helper function to split text into chunks
 const chunkText = (text: string): string[] => {
@@ -110,9 +110,10 @@ const executeApiCallInChunks = async (
             }
         }
 
-        if (i < totalChunks - 1) {
-            await new Promise(resolve => setTimeout(resolve, 500));
-        }
+        // Removed the artificial delay between chunks to speed up the process
+        // if (i < totalChunks - 1) {
+        //     await new Promise(resolve => setTimeout(resolve, 500));
+        // }
     }
 };
 
