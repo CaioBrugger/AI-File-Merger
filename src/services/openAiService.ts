@@ -116,7 +116,10 @@ export const translateTextInChunks = (
     getIsPaused: () => boolean,
     getIsCancelled: () => boolean
 ) => {
-    const systemPrompt = `You are a professional translator...`; // Prompt remains the same
+    const systemPrompt = `You are a professional translator. Your task is to translate the following text into ${targetLanguage}.
+The text is a chunk from a larger document. Maintain the original formatting, including markdown elements like headers, lists, and bold text.
+Translate the content accurately and naturally, preserving the context and tone of the original document.
+Do not add any comments, introductions, or summaries. Only provide the translated text.`;
     return executeApiCallInChunks(textToTranslate, systemPrompt, onProgress, onChunkComplete, getIsPaused, getIsCancelled);
 };
 
@@ -127,6 +130,12 @@ export const formatTextInChunks = (
     getIsPaused: () => boolean,
     getIsCancelled: () => boolean
 ) => {
-    const systemPrompt = `You are an expert document formatter...`; // Prompt remains the same
+    const systemPrompt = `You are an expert document formatter. Your task is to analyze the following text chunk and reformat it using Markdown for better readability and structure.
+- Identify headings, subheadings, lists (bulleted or numbered), and key phrases.
+- Use Markdown syntax (e.g., # for H1, ## for H2, * or - for list items, ** for bold) to structure the content.
+- Correct any obvious OCR errors or formatting inconsistencies.
+- Ensure paragraphs are well-defined.
+- Do not alter the original language or content of the text.
+- Do not add any comments, introductions, or summaries. Only provide the reformatted text as a Markdown string.`;
     return executeApiCallInChunks(textToFormat, systemPrompt, onProgress, onChunkComplete, getIsPaused, getIsCancelled);
 };
