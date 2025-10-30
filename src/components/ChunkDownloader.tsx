@@ -11,13 +11,13 @@ interface ChunkDownloaderProps {
   baseFileName: string;
   targetLanguage: string;
   onChunkDownloaded: (chunkNumber: number) => void;
+  onAllChunksDownloaded: () => void;
 }
 
-export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFileName, targetLanguage, onChunkDownloaded }) => {
+export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFileName, targetLanguage, onChunkDownloaded, onAllChunksDownloaded }) => {
   
-  const handleDownload = (chunk: Chunk) => {
-    const fileName = `${baseFileName}_${targetLanguage}_chunk_${chunk.chunkNumber}.md`;
-    const blob = new Blob([chunk.content], { type: 'text/markdown;charset=utf-8' });
+  const downloadFile = (content: string, fileName: string) => {
+    const blob = new Blob([content], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -26,9 +26,24 @@ export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFi
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
 
-    // Notifica o componente pai que o download foi concluído
+  const handleDownload = (chunk: Chunk) => {
+    const fileName = `${baseFileName}_${targetLanguage}_chunk_${chunk.chunkNumber}.md`;
+    downloadFile(chunk.content, fileName);
     onChunkDownloaded(chunk.chunkNumber);
+  };
+
+  const handleDownloadAll = () => {
+    chunks.forEach((chunk, index) => {
+      // Adiciona um pequeno delay para ajudar o navegador a gerenciar múltiplos downloads
+      setTimeout(() => {
+        const fileName = `${baseFileName}_${targetLanguage}_chunk_${chunk.chunkNumber}.md`;
+        downloadFile(chunk.content, fileName);
+      }, index * 300);
+    });
+    // Após iniciar todos os downloads, notifica o componente pai para limpar a lista
+    onAllChunksDownloaded();
   };
 
   if (chunks.length === 0) {
@@ -37,7 +52,18 @@ export const ChunkDownloader: React.FC<ChunkDownloaderProps> = ({ chunks, baseFi
 
   return (
     <div className="mt-8">
-      <h3 className="text-xl font-semibold mb-4 text-slate-200">Chunks Concluídos</h3>
+      <div className="flex justify-between items-center mb-4">
+        <h3 className="text-xl font-semibold text-slate-200">Chunks Concluídos</h3>
+        {chunks.length > 1 && (
+          <button
+            onClick={handleDownloadAll}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg shadow-lg hover:bg-green-500 transition-all duration-300"
+          >
+            <DownloadIcon />
+            Baixar Todos
+          </button>
+        )}
+      </div>
       <div className="max-h-96 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg p-4 space-y-3">
         {chunks.map((chunk) => (
           <div 

@@ -53,6 +53,10 @@ const App: React.FC = () => {
     setCompletedChunks(prevChunks => prevChunks.filter(chunk => chunk.chunkNumber !== chunkNumber));
   };
 
+  const handleAllChunksDownloaded = () => {
+    setCompletedChunks([]);
+  };
+
   const startOperation = async (operation: 'translate' | 'format') => {
     if (!extractedText) {
       setError('Nenhum texto extraído do PDF.');
@@ -72,7 +76,7 @@ const App: React.FC = () => {
     };
 
     const onChunkComplete = (chunk: CompletedChunk) => {
-      setCompletedChunks(prev => [...prev, chunk]);
+      setCompletedChunks(prev => [...prev, chunk].sort((a, b) => a.chunkNumber - b.chunkNumber));
     };
 
     try {
@@ -179,6 +183,7 @@ const App: React.FC = () => {
               baseFileName={pdfFile?.name.replace(/\.pdf$/i, '') || 'document'}
               targetLanguage={targetLanguage}
               onChunkDownloaded={handleChunkDownloaded}
+              onAllChunksDownloaded={handleAllChunksDownloaded}
             />
           </div>
         </main>
