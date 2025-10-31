@@ -22,6 +22,9 @@ interface CompletedChunk {
 
 type Operation = 'translate' | 'format' | null;
 
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 5000; // 5 seconds
+
 const App: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
   const [targetLanguage, setTargetLanguage] = useState<string>(LANGUAGES[0].value);
@@ -75,37 +78,67 @@ const App: React.FC = () => {
     setIsPaused(false);
     setError(null);
     setProgress({ current: 0, total: 0 });
-    setCompletedChunks([]);
+    
+    // Only clear completed chunks if we are starting a fresh job from chunk 1
+    if (startChunk === 1) {
+      setCompletedChunks([]);
+    }
 
     const onProgress = (p: { current: number; total: number; translatedChunkStream: string }) => {
       setProgress({ current: p.current, total: p.total });
     };
 
     const onChunkComplete = (chunk: CompletedChunk) => {
-      setCompletedChunks(prev => [...prev, chunk].sort((a, b) => a.chunkNumber - b.chunkNumber));
+      setCompletedChunks(prev => {
+        // Avoid duplicates
+        if (prev.some(c => c.chunkNumber === chunk.chunkNumber)) {
+          return prev;
+        }
+        return [...prev, chunk].sort((a, b) => a.chunkNumber - b.chunkNumber)
+      });
     };
 
-    try {
-      if (operation === 'translate') {
-        await translateTextInChunks(extractedText, targetLanguage, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current, startChunk);
-      } else {
-        await formatTextInChunks(extractedText, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current, startChunk);
-      }
-    } catch (e: unknown) {
-      if (!isCancelledRef.current) {
-        let errorMessage = e instanceof Error ? e.message : 'Ocorreu um erro desconhecido.';
-        if (errorMessage.toLowerCase().includes('quota')) {
-            errorMessage = 'Você excedeu sua cota de API. Verifique sua conta OpenAI para detalhes de faturamento.';
+    let retries = 0;
+    let success = false;
+    let chunkToProcessFrom = startChunk;
+
+    while (retries < MAX_RETRIES && !success && !isCancelledRef.current) {
+      try {
+        const operationFn = operation === 'translate' ? translateTextInChunks : formatTextInChunks;
+        const args: [string, any, any, any, () => boolean, () => boolean, number] = 
+          operation === 'translate' 
+          ? [extractedText, targetLanguage, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current, chunkToProcessFrom]
+          : [extractedText, onProgress, onChunkComplete, () => isPaused, () => isCancelledRef.current, chunkToProcessFrom];
+        
+        await operationFn(...args);
+        success = true;
+
+      } catch (e: unknown) {
+        if (isCancelledRef.current) break;
+
+        retries++;
+        const failedChunk = progress?.current || chunkToProcessFrom;
+        chunkToProcessFrom = failedChunk; // Set the next attempt to start from the failed chunk
+
+        if (retries < MAX_RETRIES) {
+          const errorMessage = `Falha no chunk ${failedChunk}. Tentando novamente em ${RETRY_DELAY / 1000} segundos... (Tentativa ${retries}/${MAX_RETRIES})`;
+          setError(errorMessage);
+          await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+        } else {
+          let finalErrorMessage = e instanceof Error ? e.message : 'Ocorreu um erro desconhecido.';
+          if (finalErrorMessage.toLowerCase().includes('quota')) {
+              finalErrorMessage = 'Você excedeu sua cota de API. Verifique sua conta OpenAI para detalhes de faturamento.';
+          }
+          setError(`Falha após ${MAX_RETRIES} tentativas. Último erro: ${finalErrorMessage}`);
+          console.error(e);
         }
-        setError(errorMessage);
-        console.error(e);
       }
-    } finally {
-      if (!isCancelledRef.current) {
-        setActiveOperation(null);
-        setIsPaused(false);
-        setProgress(null);
-      }
+    }
+
+    if (!isCancelledRef.current) {
+      setActiveOperation(null);
+      setIsPaused(false);
+      setProgress(null);
     }
   };
   
