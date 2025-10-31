@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useCallback } from 'react';
 import { UploadIcon, FileIcon, SpinnerIcon } from './icons';
 
@@ -7,19 +6,22 @@ interface FileUploadProps {
   isParsing: boolean;
 }
 
+const ACCEPTED_FILE_TYPES = ['application/pdf', 'text/html', 'text/markdown', 'text/plain'];
+const ACCEPTED_FILE_EXTENSIONS = '.pdf,.html,.md,.txt';
+
 export const FileUpload: React.FC<FileUploadProps> = ({ onFileChange, isParsing }) => {
   const [fileName, setFileName] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = useCallback((file: File | null) => {
-    if (file && file.type === 'application/pdf') {
+    if (file && (ACCEPTED_FILE_TYPES.includes(file.type) || file.name.endsWith('.md') || file.name.endsWith('.txt') || file.name.endsWith('.html'))) {
       setFileName(file.name);
       onFileChange(file);
     } else {
       setFileName(null);
       onFileChange(null);
-      // Optional: show an error message for non-PDF files
+      // Optional: show an error message for unsupported files
     }
   }, [onFileChange]);
 
@@ -63,7 +65,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileChange, isParsing 
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="font-semibold text-slate-300">1. Upload PDF</label>
+      <label className="font-semibold text-slate-300">1. Upload File</label>
       <div
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -76,13 +78,13 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileChange, isParsing 
           type="file"
           ref={fileInputRef}
           onChange={handleInputChange}
-          accept="application/pdf"
+          accept={ACCEPTED_FILE_EXTENSIONS}
           className="hidden"
         />
         {isParsing ? (
           <div className="flex flex-col items-center text-center text-slate-400">
             <SpinnerIcon />
-            <span className="mt-2 text-sm font-medium">Parsing PDF...</span>
+            <span className="mt-2 text-sm font-medium">Parsing file...</span>
           </div>
         ) : fileName ? (
           <div className="flex flex-col items-center text-center text-slate-300">
@@ -96,7 +98,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({ onFileChange, isParsing 
             <p className="mt-2 text-sm">
               <span className="font-semibold text-indigo-400">Click to upload</span> or drag and drop
             </p>
-            <p className="text-xs">PDF only</p>
+            <p className="text-xs">PDF, HTML, MD, or TXT</p>
           </div>
         )}
       </div>

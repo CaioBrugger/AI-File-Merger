@@ -6,7 +6,7 @@ import { ErrorAlert } from './components/ErrorAlert';
 import { ChunkDownloader } from './components/ChunkDownloader';
 import { ResumeFromChunkInput } from './components/ResumeFromChunkInput';
 import { TranslateIcon, PauseIcon, PlayIcon, SparklesIcon } from './components/icons';
-import { usePdfParser } from './hooks/usePdfParser';
+import { useFileParser } from './hooks/useFileParser';
 import { translateTextInChunks, formatTextInChunks, chunkText } from './services/openAiService';
 import { LANGUAGES } from './constants';
 
@@ -23,7 +23,7 @@ interface CompletedChunk {
 type Operation = 'translate' | 'format' | null;
 
 const App: React.FC = () => {
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const [targetLanguage, setTargetLanguage] = useState<string>(LANGUAGES[0].value);
   const [startChunk, setStartChunk] = useState<number>(1);
   const [activeOperation, setActiveOperation] = useState<Operation>(null);
@@ -33,19 +33,19 @@ const App: React.FC = () => {
   const [completedChunks, setCompletedChunks] = useState<CompletedChunk[]>([]);
   const isCancelledRef = useRef(false);
 
-  const { extractedText, isParsing, parsingError } = usePdfParser(pdfFile);
+  const { extractedText, isParsing, parsingError } = useFileParser(file);
 
   const totalChunks = useMemo(() => {
     return chunkText(extractedText).length;
   }, [extractedText]);
 
-  const handleFileChange = (file: File | null) => {
+  const handleFileChange = (newFile: File | null) => {
     if (activeOperation) {
       isCancelledRef.current = true;
     }
     setActiveOperation(null);
     setIsPaused(false);
-    setPdfFile(file);
+    setFile(newFile);
     setError(null);
     setProgress(null);
     setCompletedChunks([]);
@@ -66,7 +66,7 @@ const App: React.FC = () => {
 
   const startOperation = async (operation: 'translate' | 'format') => {
     if (!extractedText) {
-      setError('Nenhum texto extraído do PDF.');
+      setError('Nenhum texto extraído do arquivo.');
       return;
     }
     
@@ -109,7 +109,7 @@ const App: React.FC = () => {
     }
   };
   
-  const canStartOperation = pdfFile && extractedText && !isParsing && !activeOperation;
+  const canStartOperation = file && extractedText && !isParsing && !activeOperation;
 
   const renderActionButtons = () => {
     if (activeOperation) {
@@ -167,7 +167,7 @@ const App: React.FC = () => {
             />
           </div>
 
-          {pdfFile && extractedText && !isParsing && !activeOperation && (
+          {file && extractedText && !isParsing && !activeOperation && (
             <div className="mt-6 grid grid-cols-1 gap-6">
               <ResumeFromChunkInput 
                 value={startChunk}
@@ -178,7 +178,7 @@ const App: React.FC = () => {
             </div>
           )}
 
-          {pdfFile && extractedText && !isParsing && (
+          {file && extractedText && !isParsing && (
             <div className="mt-8 text-center">
               {renderActionButtons()}
             </div>
@@ -197,7 +197,7 @@ const App: React.FC = () => {
             )}
             <ChunkDownloader 
               chunks={completedChunks}
-              baseFileName={pdfFile?.name.replace(/\.pdf$/i, '') || 'document'}
+              baseFileName={file?.name.replace(/\.[^/.]+$/, '') || 'document'}
               targetLanguage={targetLanguage}
               onChunkDownloaded={handleChunkDownloaded}
               onAllChunksDownloaded={handleAllChunksDownloaded}
